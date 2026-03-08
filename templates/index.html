@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl" id="html-root">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RVTools VMware Dashboard</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.rtl.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+<script src="https://cdn.jsdelivr.net/npm/apexcharts@3.49.0/dist/apexcharts.min.js"></script>
+<style>
+:root {
+  --green:#00C49A; --orange:#FF8C00; --red:#E53935;
+  --blue:#1A73E8;  --dark:#0d1b2e;   --bg:#eef2f7;
+  --list-w:280px;
+}
+* { box-sizing:border-box; }
+body { font-family:'Segoe UI','Arial Hebrew',Arial,sans-serif; background:var(--bg); margin:0; height:100vh; display:flex; flex-direction:column; }
+
+/* ── Upload ── */
+#upload-page { flex:1; display:flex; align-items:center; justify-content:center; }
+.upload-box { background:#fff; border:2px dashed #90caf9; border-radius:20px;
+  padding:56px 48px; text-align:center; max-width:520px; cursor:pointer; transition:.2s; }
+.upload-box:hover,.upload-box.drag { border-color:var(--blue); background:#e8f0fe; }
+.upload-icon { font-size:3.5rem; color:#90caf9; }
+
+/* ── Dashboard shell ── */
+#dash-page { display:none; flex:1; flex-direction:column; overflow:hidden; }
+
+/* Topbar */
+.topbar { background:var(--dark); color:#fff; padding:8px 20px;
+  display:flex; align-items:center; gap:12px; flex-shrink:0; }
+.topbar .brand { font-weight:700; font-size:.95rem; color:#fff; }
+.topbar .file-badge { font-size:.75rem; color:#aef7c6; }
+
+/* Settings bar (arch + growth) */
+.settings-bar { background:#fff; border-bottom:1px solid #dde3ec;
+  padding:8px 20px; display:flex; align-items:center; gap:16px; flex-shrink:0; flex-wrap:wrap; }
+.bar-label { font-size:.75rem; font-weight:700; color:#666; text-transform:uppercase; letter-spacing:.5px; white-space:nowrap; }
+.bar-sep { width:1px; height:22px; background:#dde3ec; margin:0 4px; }
+
+/* Toggle switch */
+.toggle-wrap { display:flex; align-items:center; gap:8px; }
+.toggle-sw { position:relative; display:inline-block; width:42px; height:22px; }
+.toggle-sw input { opacity:0; width:0; height:0; }
+.toggle-sl { position:absolute; cursor:pointer; inset:0; background:#ccc; border-radius:22px; transition:.25s; }
+.toggle-sl:before { position:absolute; content:''; height:16px; width:16px; left:3px; bottom:3px;
+  background:#fff; border-radius:50%; transition:.25s; box-shadow:0 1px 3px rgba(0,0,0,.2); }
+input:checked + .toggle-sl { background:var(--blue); }
+input:checked + .toggle-sl:before { transform:translateX(20px); }
+.toggle-lbl { font-size:.8rem; color:#555; min-width:130px; }
+
+/* Growth input */
+.growth-wrap { display:flex; align-items:center; gap:6px; }
+.growth-input { width:56px; padding:3px 6px; border:1.5px solid #dde; border-radius:6px;
+  font-size:.82rem; text-align:center; }
+.growth-input:focus { border-color:var(--blue); outline:none; }
+
+/* VCF bar */
+.vcf-bar { background:#f0f7ff; border-bottom:1px solid #c8d8f0;
+  padding:7px 20px; display:flex; align-items:center; gap:12px; flex-shrink:0; flex-wrap:wrap; }
+.vcf-select { padding:5px 10px; border:1.5px solid #b8cfe8; border-radius:8px;
+  font-size:.82rem; background:#fff; min-width:230px; cursor:pointer; }
+.vcf-select:focus { border-color:var(--blue); outline:none; }
+.vcf-detail { font-size:.73rem; color:#c0392b; background:#fff3f0;
+  border:1px solid #ffc4bb; border-radius:8px; padding:4px 12px;
+  display:flex; gap:12px; align-items:center; font-weight:600; }
+
+/* Main body */
+.main-body { display:flex; flex:1; overflow:hidden; }
+
+/* List panel */
+.list-panel { width:var(--list-w); background:#fff; border-left:1px solid #dde3ec;
+  display:flex; flex-direction:column; flex-shrink:0; }
+.list-panel-header { padding:12px 14px 8px; border-bottom:1px solid #eee; flex-shrink:0; }
+.group-btns { display:flex; gap:4px; }
+.group-btn { flex:1; padding:5px 0; border:1px solid #dde; border-radius:6px;
+  font-size:.78rem; font-weight:600; color:#666; cursor:pointer; text-align:center;
+  background:#fff; transition:.15s; }
+.group-btn.active { background:var(--blue); color:#fff; border-color:var(--blue); }
+.list-scroll { flex:1; overflow-y:auto; padding:6px 8px; }
+.list-item { padding:9px 10px; border-radius:8px; cursor:pointer; margin-bottom:3px;
+  transition:.12s; border:1.5px solid transparent; }
+.list-item:hover { background:#f0f4ff; }
+.list-item.active { background:#e8f0fe; border-color:#a8c4f8; }
+.list-item-name { font-size:.85rem; font-weight:700; color:#222; white-space:nowrap;
+  overflow:hidden; text-overflow:ellipsis; }
+.list-item-sub  { font-size:.73rem; color:#888; margin-top:1px; }
+.list-item-all  { font-size:.85rem; font-weight:800; color:var(--blue); }
+.list-divider   { font-size:.68rem; color:#aaa; font-weight:700; text-transform:uppercase;
+  letter-spacing:.5px; padding:8px 10px 3px; }
+
+/* Detail panel */
+.detail-panel { flex:1; overflow-y:auto; padding:24px; }
+.detail-title { font-size:1.4rem; font-weight:800; color:#1a1a2e; margin-bottom:4px; }
+.detail-sub   { font-size:.85rem; color:#888; margin-bottom:16px; display:flex; gap:16px; flex-wrap:wrap; }
+.detail-sub span { display:flex; align-items:center; gap:4px; }
+
+/* Gauges */
+.gauges-row { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-bottom:16px; }
+.gauge-card { background:#fff; border-radius:16px; padding:20px 16px;
+  box-shadow:0 2px 12px rgba(0,0,0,.07); text-align:center; }
+.gauge-card-title { font-size:.75rem; font-weight:700; text-transform:uppercase;
+  letter-spacing:.6px; color:#888; margin-bottom:4px; }
+.gauge-chart { margin:-10px 0; }
+.gauge-nums { margin-top:4px; }
+.gauge-row { display:flex; justify-content:space-between; padding:3px 8px;
+  font-size:.82rem; border-radius:6px; margin-bottom:2px; }
+.gauge-row .g-label { color:#777; }
+.gauge-row .g-val   { font-weight:700; color:#222; direction:ltr; unicode-bidi:embed; text-align:left; }
+.gauge-row.hl { background:#f5f5f5; }
+.gauge-row.vcf-row .g-label { color:var(--blue); }
+.gauge-row.vcf-row .g-val   { color:var(--blue); font-weight:700; }
+.gauge-pills { text-align:center; margin-top:6px; display:flex; gap:4px; justify-content:center; flex-wrap:wrap; }
+.pill { display:inline-block; padding:2px 9px; border-radius:12px; font-size:.76rem; font-weight:700; }
+
+/* Host filter */
+.host-filter-card { background:#fff; border-radius:14px; padding:14px 16px;
+  box-shadow:0 1px 8px rgba(0,0,0,.06); margin-bottom:16px; }
+.host-filter-header { display:flex; align-items:center; justify-content:space-between;
+  cursor:pointer; user-select:none; }
+.host-filter-title { font-size:.82rem; font-weight:700; color:#444; }
+.host-filter-actions { display:flex; gap:6px; margin-top:10px; margin-bottom:6px; }
+.host-filter-btn { padding:3px 10px; border:1px solid #ccd; border-radius:6px;
+  font-size:.73rem; font-weight:600; cursor:pointer; background:#f8f9fa; color:#555; transition:.12s; }
+.host-filter-btn:hover { background:#e8f0fe; color:var(--blue); border-color:#90caf9; }
+.host-filter-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(210px,1fr)); gap:6px; margin-top:4px; }
+.host-check-item { display:flex; align-items:flex-start; gap:8px; padding:7px 10px;
+  border:1.5px solid #eee; border-radius:8px; cursor:pointer; transition:.12s;
+  direction:ltr; text-align:left; }
+.host-check-item:hover { background:#f5f8ff; border-color:#a8c4f8; }
+.host-check-item.excluded { opacity:.5; }
+.host-check-item input { width:15px; height:15px; cursor:pointer; margin-top:2px; flex-shrink:0; }
+.host-check-name { font-size:.78rem; font-weight:600; color:#333; word-break:break-word; }
+.host-check-sub  { font-size:.7rem; color:#999; margin-top:1px; }
+
+/* Credit */
+.cr { position:fixed; bottom:5px; left:8px; font-size:9px; color:rgba(0,0,0,.15);
+  pointer-events:none; z-index:1; letter-spacing:.3px; user-select:none; direction:ltr; }
+
+/* Placeholder / loading */
+.placeholder { display:flex; align-items:center; justify-content:center;
+  height:100%; flex-direction:column; gap:10px; color:#bbb; }
+#loading { display:none; position:fixed; inset:0; background:rgba(255,255,255,.85);
+  z-index:9999; align-items:center; justify-content:center; flex-direction:column; gap:12px; }
+#loading.show { display:flex; }
+
+@media(max-width:800px){ :root{--list-w:220px;} .gauges-row{grid-template-columns:1fr 1fr;} }
+@media(max-width:600px){ :root{--list-w:0px;} .list-panel{display:none;} .gauges-row{grid-template-columns:1fr;} }
+</style>
+</head>
+<body>
+
+<div id="loading">
+  <div class="spinner-border text-primary" style="width:3rem;height:3rem"></div>
+  <div class="text-muted fw-semibold" id="loading-msg">מנתח...</div>
+</div>
+
+<!-- ═══════ UPLOAD ═══════ -->
+<div id="upload-page">
+  <div class="upload-box" id="upload-box"
+       ondragover="event.preventDefault();this.classList.add('drag')"
+       ondragleave="this.classList.remove('drag')"
+       ondrop="handleDrop(event)"
+       onclick="document.getElementById('file-input').click()">
+    <div class="upload-icon"><i class="bi bi-file-earmark-spreadsheet"></i></div>
+    <h4 class="mt-3 fw-bold">גרור או לחץ להעלאת קובץ RVTools</h4>
+    <p class="text-muted mb-3">קובץ .xlsx / .xls – Export All מ-RVTools</p>
+    <button class="btn btn-primary px-4" onclick="event.stopPropagation();document.getElementById('file-input').click()">
+      <i class="bi bi-cloud-upload me-2"></i>בחר קובץ
+    </button>
+    <input type="file" id="file-input" accept=".xlsx,.xls" style="display:none" onchange="handleFileInput(this)">
+  </div>
+</div>
+
+<!-- ═══════ DASHBOARD ═══════ -->
+<div id="dash-page">
+
+  <!-- Topbar -->
+  <div class="topbar">
+    <i class="bi bi-speedometer2 text-success"></i>
+    <span class="brand">VMware Capacity Dashboard</span>
+    <span class="file-badge" id="file-badge"></span>
+    <button class="btn btn-outline-light btn-sm ms-auto" style="font-size:.78rem" onclick="resetUpload()">
+      <i class="bi bi-cloud-upload me-1"></i>קובץ חדש
+    </button>
+  </div>
+
+  <!-- Settings bar: Active-Active + Growth threshold -->
+  <div class="settings-bar">
+    <span class="bar-label"><i class="bi bi-diagram-2 me-1"></i>ארכיטקטורה:</span>
+    <div class="toggle-wrap">
+      <label class="toggle-sw">
+        <input type="checkbox" id="aa-toggle" onchange="onAaChange()">
+        <span class="toggle-sl"></span>
+      </label>
+      <span class="toggle-lbl" id="aa-label">Active-Active: כבוי</span>
+    </div>
+
+    <div class="bar-sep"></div>
+
+    <span class="bar-label"><i class="bi bi-graph-up me-1"></i>יעד צמיחה:</span>
+    <div class="growth-wrap">
+      <input type="number" id="growth-threshold" class="growth-input"
+             value="80" min="50" max="99" oninput="onGrowthChange()">
+      <span style="font-size:.82rem;color:#666">%</span>
+    </div>
+    <span style="font-size:.73rem;color:#aaa" id="growth-hint">ירוק &lt; 80% · צהוב 80–95% · אדום ≥ 95%</span>
+  </div>
+
+  <!-- VCF Overhead bar -->
+  <div class="vcf-bar">
+    <span class="bar-label" style="color:#1557b0"><i class="bi bi-cloud me-1"></i>VCF Overhead:</span>
+    <select class="vcf-select" id="vcf-size" onchange="onVcfChange()">
+      <option value="">ללא VCF Overhead</option>
+      <option value="xs">Extra Small</option>
+      <option value="sm">Small</option>
+      <option value="md">Medium</option>
+      <option value="lg">Large</option>
+      <option value="xl">Extra Large</option>
+    </select>
+    <!-- Simple / HA toggle -->
+    <div class="toggle-wrap" id="vcf-ha-wrap" style="display:none">
+      <label class="toggle-sw">
+        <input type="checkbox" id="vcf-ha" checked onchange="onVcfChange()">
+        <span class="toggle-sl"></span>
+      </label>
+      <span class="toggle-lbl" id="vcf-ha-label">HA</span>
+    </div>
+    <!-- VCF detail strip -->
+    <div class="vcf-detail" id="vcf-detail" style="display:none">
+      <span id="vcf-cpu-lbl"></span>
+      <span id="vcf-ram-lbl"></span>
+      <span id="vcf-disk-lbl"></span>
+      <span style="color:#888;font-weight:400" id="vcf-vms-lbl"></span>
+    </div>
+  </div>
+
+  <!-- Main body -->
+  <div class="main-body">
+    <div class="list-panel">
+      <div class="list-panel-header">
+        <div class="group-btns">
+          <div class="group-btn active" id="grp-dc"   onclick="setGroup('dc')">  <i class="bi bi-building"></i> DC</div>
+          <div class="group-btn"        id="grp-cl"   onclick="setGroup('cl')">  <i class="bi bi-diagram-3"></i> Cluster</div>
+          <div class="group-btn"        id="grp-host" onclick="setGroup('host')"><i class="bi bi-server"></i> Host</div>
+        </div>
+      </div>
+      <div class="list-scroll" id="list-scroll"></div>
+    </div>
+
+    <div class="detail-panel" id="detail-panel">
+      <div class="placeholder">
+        <i class="bi bi-arrow-right-circle fs-1 text-muted"></i>
+        <span>בחר פריט מהרשימה</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════ JS ═══════ -->
+<script>
+// ── VCF predefined sizes (Simple and HA values) ───────────────────────────────
+const VCF_SIZES = {
+  '':   { label:'ללא' },
+  'xs': { label:'Extra Small', simple:{vcpu:27,  ram_gb:92,   disk_tb:1.3 }, ha:{vcpu:53,  ram_gb:184,  disk_tb:2.6 }, max_vms:'~300–500 VMs' },
+  'sm': { label:'Small',       simple:{vcpu:53,  ram_gb:184,  disk_tb:2.6 }, ha:{vcpu:106, ram_gb:368,  disk_tb:5.2 }, max_vms:'~4,000–6,000 VMs' },
+  'md': { label:'Medium',      simple:{vcpu:106, ram_gb:368,  disk_tb:5.2 }, ha:{vcpu:212, ram_gb:735,  disk_tb:10.3}, max_vms:'~12,000–15,000 VMs' },
+  'lg': { label:'Large',       simple:{vcpu:212, ram_gb:552,  disk_tb:7.7 }, ha:{vcpu:424, ram_gb:1103, disk_tb:15.5}, max_vms:'~15,000–25,000 VMs' },
+  'xl': { label:'Extra Large', simple:{vcpu:318, ram_gb:1470, disk_tb:20.6}, ha:{vcpu:636, ram_gb:2940, disk_tb:41.2}, max_vms:'~25,000–60,000 VMs' },
+};
+
+const state = {
+  fileId:null, data:null, aa:false, group:'dc', selected:'__all__',
+  vcf:{ size:'', vcpu:0, ram_mib:0, disk_tb:0, ha:false },
+  growthThreshold: 80,
+  excludedHosts: new Set(),
+  hostFilterOpen: true,
+};
+const _charts = {};
+
+// ── Upload ────────────────────────────────────────────────────────────────────
+function handleDrop(e) {
+  e.preventDefault();
+  document.getElementById('upload-box').classList.remove('drag');
+  const f = e.dataTransfer.files[0]; if (f) uploadFile(f);
+}
+function handleFileInput(el) { if (el.files[0]) uploadFile(el.files[0]); }
+
+async function uploadFile(file) {
+  if (!file.name.match(/\.(xlsx|xls)$/i)) { alert('יש להעלות קובץ .xlsx/.xls מ-RVTools'); return; }
+  showLoading('מנתח קובץ RVTools...');
+  const fd = new FormData(); fd.append('file', file);
+  try {
+    const resp = await fetch('/upload', { method:'POST', body:fd });
+    const data = await resp.json();
+    if (data.error) throw new Error(data.error + '\n' + (data.trace||''));
+    state.fileId = data.file_id;
+    state.data   = data;
+    state.excludedHosts.clear();
+    document.getElementById('file-badge').textContent = '✓ ' + file.name;
+    document.getElementById('upload-page').style.display = 'none';
+    document.getElementById('dash-page').style.display   = 'flex';
+    setGroup('dc');
+  } catch(err) { alert('שגיאה:\n' + err.message); console.error(err); }
+  finally { hideLoading(); }
+}
+
+function resetUpload() {
+  state.fileId = null; state.data = null; state.excludedHosts.clear();
+  document.getElementById('upload-page').style.display = '';
+  document.getElementById('dash-page').style.display   = 'none';
+}
+
+// ── Active-Active toggle ──────────────────────────────────────────────────────
+async function onAaChange() {
+  state.aa = document.getElementById('aa-toggle').checked;
+  document.getElementById('aa-label').textContent =
+    state.aa ? 'Active-Active: פעיל (÷2)' : 'Active-Active: כבוי';
+  if (!state.fileId) return;
+  showLoading('מחשב מחדש...');
+  try {
+    const resp = await fetch('/api/analyse', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ file_id: state.fileId, aa: state.aa })
+    });
+    state.data = await resp.json();
+    buildList(); showDetail(state.selected);
+  } catch(e) { console.error(e); }
+  finally { hideLoading(); }
+}
+
+// ── Growth threshold ──────────────────────────────────────────────────────────
+function onGrowthChange() {
+  const v = parseInt(document.getElementById('growth-threshold').value);
+  if (v >= 50 && v <= 99) {
+    state.growthThreshold = v;
+    document.getElementById('growth-hint').textContent =
+      `ירוק < ${v}% · צהוב ${v}–95% · אדום ≥ 95%`;
+    showDetail(state.selected);
+  }
+}
+
+// ── VCF Overhead ──────────────────────────────────────────────────────────────
+function onVcfChange() {
+  const size = document.getElementById('vcf-size').value;
+  const ha   = document.getElementById('vcf-ha').checked;
+  const s    = VCF_SIZES[size] || {};
+  const mode = size ? (ha ? s.ha : s.simple) : { vcpu:0, ram_gb:0, disk_tb:0 };
+
+  document.getElementById('vcf-ha-wrap').style.display  = size ? 'flex' : 'none';
+  document.getElementById('vcf-ha-label').textContent   = ha ? 'HA' : 'Simple';
+
+  const detailEl = document.getElementById('vcf-detail');
+  if (size) {
+    detailEl.style.display = 'flex';
+    document.getElementById('vcf-cpu-lbl').innerHTML  = `<i class="bi bi-cpu"></i> +${fmt(mode.vcpu)} vCPU`;
+    document.getElementById('vcf-ram-lbl').innerHTML  = `<i class="bi bi-memory"></i> +${mode.ram_gb} GB RAM`;
+    document.getElementById('vcf-disk-lbl').innerHTML = `<i class="bi bi-hdd-stack"></i> +${mode.disk_tb} TB`;
+    document.getElementById('vcf-vms-lbl').textContent = s.max_vms || '';
+  } else {
+    detailEl.style.display = 'none';
+  }
+
+  // GB → MiB: 1 GB = 1000 MB, 1 MiB = 1.048576 MB → 1 GB = 953.674 MiB
+  state.vcf = { size, ha, vcpu: mode.vcpu||0,
+                ram_mib: (mode.ram_gb||0) * 1000 / 1.048576,
+                disk_tb: mode.disk_tb||0 };
+  showDetail(state.selected);
+}
+
+// ── Capacity (host-filtered, no VCF) ─────────────────────────────────────────
+function computeCapacity(key, grp) {
+  const d = state.data; const excl = state.excludedHosts;
+  let eff_cores = 0, eff_mem_mib = 0;
+
+  if (key === '__all__') {
+    eff_cores   = d.summary.eff_pcores   || 0;
+    eff_mem_mib = d.summary.eff_pmem_mib || 0;
+  } else if (grp === 'host') {
+    const h = d.by_host[key] || {};
+    eff_cores = h.cores || 0; eff_mem_mib = h.mem_mib || 0;
+  } else {
+    Object.entries(d.by_host || {}).forEach(([name, h]) => {
+      if (grp === 'dc' && h.dc !== key) return;
+      if (grp === 'cl' && h.cl !== key) return;
+      if (excl.has(name)) return;
+      const f = ((d.by_cl[h.cl] || {}).factor_pct ?? 100) / 100;
+      eff_cores += h.cores * f; eff_mem_mib += h.mem_mib * f;
+    });
+  }
+  return {
+    eff_cores:   Math.round(eff_cores * 10) / 10,
+    vcpu_cap:    Math.round(eff_cores * 4),
+    eff_mem_mib: eff_mem_mib,
+  };
+}
+
+// ── Group / List ──────────────────────────────────────────────────────────────
+function setGroup(grp) {
+  state.group = grp;
+  ['dc','cl','host'].forEach(g =>
+    document.getElementById('grp-'+g).className = 'group-btn' + (g===grp?' active':''));
+  buildList(); showDetail('__all__');
+}
+
+function buildList() {
+  const d = state.data; if (!d) return;
+  const grp = state.group;
+  const scroll = document.getElementById('list-scroll');
+  scroll.innerHTML = '';
+
+  scroll.appendChild(makeListItem('__all__',
+    grp==='dc'?'כל Datacenters':grp==='cl'?'כל Clusters':'כל Hosts', '', true));
+
+  const div = document.createElement('div');
+  div.className = 'list-divider';
+  div.textContent = grp==='dc'?'Datacenters':grp==='cl'?'Clusters':'Hosts';
+  scroll.appendChild(div);
+
+  if (grp === 'dc') {
+    Object.entries(d.by_dc||{}).sort((a,b)=>(b[1].eff_mem_mib||0)-(a[1].eff_mem_mib||0))
+      .forEach(([name,v]) => {
+        const vm = d.vm_by_dc[name];
+        scroll.appendChild(makeListItem(name, name,
+          `${v.n_hosts} hosts · ${v.n_clusters} clusters · ${vm?.total||0} VMs`));
+      });
+  } else if (grp === 'cl') {
+    Object.entries(d.by_cl||{}).sort((a,b)=>(b[1].eff_mem_mib||0)-(a[1].eff_mem_mib||0))
+      .forEach(([name,v]) => {
+        const vm = d.vm_by_cl[name];
+        scroll.appendChild(makeListItem(name, name,
+          `${v.n_hosts} hosts · ${v.dc} · ${vm?.total||0} VMs`));
+      });
+  } else {
+    Object.entries(d.by_host||{}).sort((a,b)=>(b[1].mem_mib||0)-(a[1].mem_mib||0))
+      .forEach(([name,v]) => {
+        const vm = d.vm_by_host[name];
+        scroll.appendChild(makeListItem(name, name,
+          `${v.cores} cores · ${fmtMemTB(v.mem_mib)} · ${vm?.total||0} VMs`));
+      });
+  }
+}
+
+function makeListItem(key, name, sub, isAll=false) {
+  const el = document.createElement('div');
+  el.className = 'list-item' + (state.selected===key?' active':'');
+  el.dataset.key = key;
+  el.innerHTML = `<div class="${isAll?'list-item-all':'list-item-name'}">${isAll?'<i class="bi bi-globe2 me-1"></i>':''}${name}</div>${sub?`<div class="list-item-sub">${sub}</div>`:''}`;
+  el.onclick = () => showDetail(key);
+  return el;
+}
+
+// ── Host filter helpers ───────────────────────────────────────────────────────
+function toggleHost(name) {
+  state.excludedHosts.has(name) ? state.excludedHosts.delete(name) : state.excludedHosts.add(name);
+  showDetail(state.selected);
+}
+function selectAllHosts(key, grp) {
+  Object.entries(state.data.by_host||{}).forEach(([name,h]) => {
+    if (grp==='dc'&&h.dc!==key) return;
+    if (grp==='cl'&&h.cl!==key) return;
+    state.excludedHosts.delete(name);
+  });
+  showDetail(state.selected);
+}
+function selectNoneHosts(key, grp) {
+  Object.entries(state.data.by_host||{}).forEach(([name,h]) => {
+    if (grp==='dc'&&h.dc!==key) return;
+    if (grp==='cl'&&h.cl!==key) return;
+    state.excludedHosts.add(name);
+  });
+  showDetail(state.selected);
+}
+
+function buildHostFilterHtml(key, grp) {
+  if (key==='__all__' || grp==='host') return '';
+  const d = state.data;
+  const hosts = Object.entries(d.by_host||{})
+    .filter(([,h]) => grp==='dc' ? h.dc===key : h.cl===key)
+    .sort((a,b) => b[1].cores - a[1].cores);
+  if (!hosts.length) return '';
+
+  const sel  = hosts.filter(([n])=>!state.excludedHosts.has(n)).length;
+  const open = state.hostFilterOpen;
+  const esc  = s => s.replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+
+  const items = hosts.map(([name,h]) => {
+    const checked = !state.excludedHosts.has(name);
+    // Host memory: use decimal TB formula (MiB × 1.048576 / 1e6)
+    return `
+      <label class="host-check-item${checked?'':' excluded'}">
+        <input type="checkbox" ${checked?'checked':''} onchange="toggleHost('${esc(name)}')">
+        <div>
+          <div class="host-check-name">${name}</div>
+          <div class="host-check-sub">${h.cores} cores · ${fmtTB(mibToTb(h.mem_mib))}</div>
+        </div>
+      </label>`;
+  }).join('');
+
+  return `
+    <div class="host-filter-card">
+      <div class="host-filter-header"
+           onclick="state.hostFilterOpen=!state.hostFilterOpen;showDetail(state.selected)">
+        <span class="host-filter-title"><i class="bi bi-server me-1"></i>Hosts בחישוב</span>
+        <div>
+          <span class="badge ${sel<hosts.length?'bg-warning text-dark':'bg-primary'}">${sel}/${hosts.length}</span>
+          <i class="bi bi-chevron-${open?'up':'down'} ms-2 text-muted"></i>
+        </div>
+      </div>
+      ${open ? `
+      <div class="host-filter-actions">
+        <span class="host-filter-btn" onclick="event.stopPropagation();selectAllHosts('${esc(key)}','${grp}')"><i class="bi bi-check-all me-1"></i>הכל</span>
+        <span class="host-filter-btn" onclick="event.stopPropagation();selectNoneHosts('${esc(key)}','${grp}')"><i class="bi bi-x-circle me-1"></i>נקה</span>
+      </div>
+      <div class="host-filter-grid">${items}</div>` : ''}
+    </div>`;
+}
+
+// ── Detail / Gauges ───────────────────────────────────────────────────────────
+function showDetail(key) {
+  state.selected = key;
+  document.querySelectorAll('.list-item').forEach(el =>
+    el.classList.toggle('active', el.dataset.key === key));
+
+  const d = state.data; if (!d) return;
+  const grp = state.group;
+  const th  = state.growthThreshold;
+  const vcf = state.vcf;
+
+  let title, subItems=[], cpuD=0, memD=0, storeD=0, storeC_raw=null, nHosts, nVms=0, nClusters=null;
+
+  if (key === '__all__') {
+    const s = d.summary;
+    title  = grp==='dc'?'כל Datacenters':grp==='cl'?'כל Clusters':'כל Hosts';
+    cpuD   = s.on_vcpus; memD = s.on_vmem_mib;
+    storeD = s.tot_use_tb; storeC_raw = s.tot_cap_tb;
+    nHosts = s.total_hosts; nVms = s.total_vms; nClusters = s.num_clusters;
+  } else if (grp === 'dc') {
+    const cap=d.by_dc[key]||{}, vm=d.vm_by_dc[key]||{}, ds=d.ds_by_dc[key]||{};
+    title  = key;
+    cpuD   = vm.total_vcpu||0;   memD = vm.total_mem_mib||0;
+    storeD = ds.use_tb||0;       storeC_raw = ds.cap_tb||0;
+    nVms   = vm.total||0;        nClusters = cap.n_clusters||0;
+    subItems = [`eff: ${Math.round(cap.factor_pct??100)}%`];
+  } else if (grp === 'cl') {
+    const cap=d.by_cl[key]||{}, vm=d.vm_by_cl[key]||{}, ds=d.ds_by_cl[key]||{};
+    title  = key;
+    cpuD   = vm.total_vcpu||0;   memD = vm.total_mem_mib||0;
+    storeD = ds.use_tb||0;       storeC_raw = ds.cap_tb||0;
+    nVms   = vm.total||0;        nClusters = 1;
+    subItems = [`DC: ${cap.dc||'—'}`, `eff: ${cap.factor_pct??100}%`];
+  } else {
+    const cap=d.by_host[key]||{}, vm=d.vm_by_host[key]||{};
+    title = key; nHosts = 1;
+    cpuD  = vm.total_vcpu||0;   memD = vm.total_mem_mib||0;
+    nVms  = vm.total||0;
+    subItems = [`DC: ${cap.dc||'—'}`, `Cluster: ${cap.cl||'—'}`];
+  }
+
+  // ── Physical capacity (host-filtered, no VCF) ──
+  const comp = computeCapacity(key, grp);
+  const cpuC = comp.vcpu_cap;
+  const memC = comp.eff_mem_mib;
+  const storeC = storeC_raw;
+
+  // ── nHosts ──
+  if (key !== '__all__' && grp !== 'host') {
+    nHosts = Object.entries(d.by_host||{}).filter(([name,h]) => {
+      if (grp==='dc' && h.dc!==key) return false;
+      if (grp==='cl' && h.cl!==key) return false;
+      return !state.excludedHosts.has(name);
+    }).length;
+  } else if (key === '__all__') {
+    nHosts = d.summary.total_hosts;
+  }
+
+  // ── VM-only percentages (gauge shows VMs only, VCF shown separately) ──
+  const cpuVmPct   = cpuC > 0 ? Math.round(cpuD / cpuC * 100) : 0;
+  const memVmPct   = memC > 0 ? Math.round(memD / memC * 100) : 0;
+  const storeVmPct = storeC > 0 ? Math.round(storeD / storeC * 100) : 0;
+
+  // ── VCF as % of total capacity (for informational display only) ──
+  const cpuVcfPct  = cpuC > 0 ? Math.round(vcf.vcpu / cpuC * 100) : 0;
+  const memVcfPct  = memC > 0 ? Math.round(vcf.ram_mib / memC * 100) : 0;
+  const storeVcfPct = storeC > 0 ? Math.round(vcf.disk_tb / storeC * 100) : 0;
+
+  // ── Total used (VMs + VCF) for info rows ──
+  const cpuTotal   = cpuD + vcf.vcpu;
+  const memTotal   = memD + vcf.ram_mib;
+  const storeTotal = (storeD||0) + vcf.disk_tb;
+
+  const subStr = [
+    `<span><i class="bi bi-server"></i>${nHosts} hosts</span>`,
+    nClusters!==null ? `<span><i class="bi bi-diagram-3"></i>${nClusters} clusters</span>` : '',
+    `<span><i class="bi bi-pc-display text-success"></i>${fmt(nVms)} VMs</span>`,
+    ...subItems.map(s=>`<span>${s}</span>`)
+  ].filter(Boolean).join('');
+
+  const panel = document.getElementById('detail-panel');
+  panel.innerHTML = `
+    <div class="detail-title">${title}</div>
+    <div class="detail-sub">${subStr}</div>
+    ${buildHostFilterHtml(key, grp)}
+    <div class="gauges-row" id="gauges-row">
+      <div class="gauge-card">
+        <div class="gauge-card-title"><i class="bi bi-cpu me-1"></i>CPU</div>
+        <div class="gauge-chart ltr" id="g-cpu"></div>
+        <div class="gauge-nums" id="gn-cpu"></div>
+      </div>
+      <div class="gauge-card">
+        <div class="gauge-card-title"><i class="bi bi-memory me-1"></i>Memory</div>
+        <div class="gauge-chart ltr" id="g-mem"></div>
+        <div class="gauge-nums" id="gn-mem"></div>
+      </div>
+      ${storeC !== null ? `
+      <div class="gauge-card">
+        <div class="gauge-card-title"><i class="bi bi-hdd-stack me-1"></i>Storage</div>
+        <div class="gauge-chart ltr" id="g-store"></div>
+        <div class="gauge-nums" id="gn-store"></div>
+      </div>` : ''}
+    </div>`;
+
+  // ── CPU gauge ──
+  renderGauge('g-cpu', cpuVmPct, cpuVcfPct, th);
+  document.getElementById('gn-cpu').innerHTML = gaugeNums(
+    [
+      { label:'vCPU VMs',         val: fmt(cpuD) + ' vCPUs' },
+      { label:'קיבולת (Cores×4)', val: fmt(cpuC) + ' vCPUs', hi:true },
+      { label:'יחס vCPU:pCore',   val: cpuC>0 ? '1:'+(cpuD/(cpuC/4)).toFixed(2) : '—', ltr:true },
+    ],
+    vcf.vcpu ? [
+      { label:`VCF (${VCF_SIZES[vcf.size]?.label||''})`, val:`+${fmt(vcf.vcpu)} vCPU (${cpuVcfPct}%)` },
+      { label:'סה״כ (VMs+VCF)',  val: fmt(cpuTotal) + ' vCPUs', ltr:true },
+    ] : [],
+    cpuVmPct, th, cpuVcfPct
+  );
+
+  // ── Memory gauge ──
+  // memD is MB (vInfo) — display /1024 for GB, /1024/1024 for TB
+  // memC is MiB (vHost) — display × 1.048576/1e6 for decimal TB
+  renderGauge('g-mem', memVmPct, memVcfPct, th);
+  document.getElementById('gn-mem').innerHTML = gaugeNums(
+    [
+      { label:'vRAM VMs (÷1024)',    val: fmtMB(memD) },
+      { label:'RAM קיבולת (vHost)',  val: fmtTB(mibToTb(memC)), hi:true },
+      { label:'יחס vRAM:pRAM',       val: memC>0 ? '1:'+(memD/memC).toFixed(3) : '—', ltr:true },
+    ],
+    vcf.ram_mib ? [
+      { label:`VCF (${VCF_SIZES[vcf.size]?.label||''})`, val:`+${VCF_SIZES[vcf.size]?.[vcf.ha?'ha':'simple']?.ram_gb||0} GB (${memVcfPct}%)` },
+      { label:'סה״כ (VMs+VCF)',  val: fmtMB(memTotal), ltr:true },
+    ] : [],
+    memVmPct, th, memVcfPct
+  );
+
+  // ── Storage gauge ──
+  if (storeC !== null) {
+    renderGauge('g-store', storeVmPct, storeVcfPct, th);
+    document.getElementById('gn-store').innerHTML = gaugeNums(
+      [
+        { label:'בשימוש',  val: fmtTB(storeD) },
+        { label:'קיבולת',  val: fmtTB(storeC), hi:true },
+        { label:'פנוי',    val: fmtTB(Math.max(0, storeC - storeD)) },
+      ],
+      vcf.disk_tb ? [
+        { label:`VCF (${VCF_SIZES[vcf.size]?.label||''})`, val:`+${vcf.disk_tb} TB (${storeVcfPct}%)` },
+        { label:'סה״כ (VMs+VCF)', val: fmtTB(storeTotal), ltr:true },
+      ] : [],
+      storeVmPct, th, storeVcfPct
+    );
+  }
+}
+
+// ── Gauge render ──────────────────────────────────────────────────────────────
+function gaugeColor(pct, th) {
+  if (pct >= 95) return '#E53935';
+  if (pct >= th) return '#FF8C00';
+  return '#00C49A';
+}
+
+// SVG-based dual-fill radial gauge: vmPct in green/yellow/red, vcfPct in blue
+function renderGauge(elId, vmPct, vcfPct, th) {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  destroyChart(elId);
+
+  const size = 190, cx = size / 2, cy = size / 2, r = 65, sw = 18;
+  const circ  = 2 * Math.PI * r;
+  const arcLen = circ * 0.75; // 270° of 360°
+  const gap    = circ - arcLen;
+
+  const p    = Math.min(Math.max(vmPct,  0), 100);
+  const pVcf = Math.min(Math.max(vcfPct, 0), 100 - p);
+
+  // Fix 1: color is based on total (vm + vcf) vs threshold
+  const totalPct = p + Math.round(pVcf);
+  const vmCol    = gaugeColor(totalPct, th);
+
+  const vmLen  = arcLen * p / 100;
+  const vcfLen = arcLen * pVcf / 100;
+
+  // rotate(135) puts stroke start at bottom-left (7:30 on clock face)
+  const startRot    = 135;
+  const vcfStartRot = startRot + p * 270 / 100;
+
+  // Labels placed at center of each arc segment (at radius r, white text on colored stroke)
+  // SVG rotate(deg,cx,cy) is clockwise from 3-o'clock → same as cos(deg)/sin(deg) directly
+  function arcPoint(rotDeg) {
+    const rad = rotDeg * Math.PI / 180;
+    return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+  }
+  const vmMidRot  = startRot + p * 270 / 100 / 2;
+  const vcfMidRot = vcfStartRot + pVcf * 270 / 100 / 2;
+  const vmLbl     = arcPoint(vmMidRot);
+  const vcfLbl    = arcPoint(vcfMidRot);
+
+  el.innerHTML = `
+    <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
+      <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#eee" stroke-width="${sw}"
+        stroke-dasharray="${arcLen.toFixed(2)} ${gap.toFixed(2)}" stroke-linecap="round"
+        transform="rotate(${startRot} ${cx} ${cy})"/>
+      ${p > 0 ? `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${vmCol}" stroke-width="${sw}"
+        stroke-dasharray="${vmLen.toFixed(2)} ${(circ - vmLen).toFixed(2)}" stroke-linecap="round"
+        transform="rotate(${startRot} ${cx} ${cy})"/>` : ''}
+      ${pVcf > 0 ? `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#1A73E8" stroke-width="${sw}"
+        stroke-dasharray="${vcfLen.toFixed(2)} ${(circ - vcfLen).toFixed(2)}" stroke-linecap="round"
+        transform="rotate(${vcfStartRot.toFixed(2)} ${cx} ${cy})"/>` : ''}
+      ${p >= 8 ? `<text x="${vmLbl.x.toFixed(1)}" y="${(vmLbl.y + 4).toFixed(1)}" text-anchor="middle"
+        font-size="10" font-weight="800" fill="#fff"
+        font-family="Segoe UI,Arial,sans-serif">${p}%</text>` : ''}
+      ${pVcf >= 5 ? `<text x="${vcfLbl.x.toFixed(1)}" y="${(vcfLbl.y + 4).toFixed(1)}" text-anchor="middle"
+        font-size="10" font-weight="800" fill="#fff"
+        font-family="Segoe UI,Arial,sans-serif">${Math.round(pVcf)}%</text>` : ''}
+      <text x="${cx}" y="${cy + 6}" text-anchor="middle"
+        font-size="26" font-weight="800" fill="#222"
+        font-family="Segoe UI,Arial,sans-serif">${totalPct}%</text>
+      <text x="${cx}" y="${cy + 20}" text-anchor="middle"
+        font-size="9" fill="#aaa"
+        font-family="Segoe UI,Arial,sans-serif">סה״כ</text>
+    </svg>`;
+}
+
+// ── Gauge nums ────────────────────────────────────────────────────────────────
+// rows: main data rows, vcfRows: VCF info rows (blue), vmPct: VM-only %, th: growth threshold, vcfPct: VCF %
+function gaugeNums(rows, vcfRows, vmPct, th, vcfPct = 0) {
+  let html = rows.map(r => `
+    <div class="gauge-row${r.hi?' hl':''}">
+      <span class="g-label">${r.label}</span>
+      <span class="g-val"${r.ltr?' style="direction:ltr;unicode-bidi:embed"':''}>${r.val}</span>
+    </div>`).join('');
+
+  // VCF rows (blue section)
+  if (vcfRows && vcfRows.length) {
+    html += `<div style="border-top:1px dashed #c8e0ff;margin-top:4px;padding-top:2px">`;
+    html += vcfRows.map(r => `
+      <div class="gauge-row vcf-row">
+        <span class="g-label">${r.label}</span>
+        <span class="g-val"${r.ltr?' style="direction:ltr;unicode-bidi:embed"':''}>${r.val}</span>
+      </div>`).join('');
+    html += `</div>`;
+  }
+
+  // Growth and color based on TOTAL (vm + vcf overhead)
+  const totalPct = vmPct + Math.round(vcfPct);
+  const col      = gaugeColor(totalPct, th);
+  const headroom = th - totalPct;
+  const growthBg = headroom > 0 ? '#e8f5e9' : '#fce4ec';
+  const growthFg = headroom > 0 ? '#2e7d32' : '#c62828';
+  const growthTxt = headroom > 0 ? `↑ ${headroom}% צמיחה` : `⚠ ללא צמיחה`;
+
+  html += `<div class="gauge-pills">
+    <span class="pill" style="background:${col}22;color:${col}">VMs · ${totalPct}% סה״כ</span>
+    <span class="pill" style="background:${growthBg};color:${growthFg}">${growthTxt}</span>
+  </div>`;
+  return html;
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function mibToTb(mib) { return (mib||0) * 1.048576 / 1e6; }
+
+// vHost memory (MiB) → decimal TB/GB display
+function fmtTB(tb, dec=2) {
+  const t = parseFloat(tb)||0;
+  if (t >= 1000) return (t/1000).toFixed(dec) + ' PB';
+  if (t >= 1)    return t.toFixed(dec) + ' TB';
+  if (t >= 0.001)return (t*1000).toFixed(1) + ' GB';
+  return (t*1e6).toFixed(0) + ' MB';
+}
+
+// vHost memory (MiB) → decimal TB for host list display
+function fmtMemTB(mib) { return fmtTB(mibToTb(mib)); }
+
+// vInfo memory (MB) → display using /1024 for GB, /1024 again for TB
+function fmtMB(mb) {
+  const gb = (mb||0) / 1024;
+  if (gb >= 1024) return (gb/1024).toFixed(2) + ' TB';
+  if (gb >= 1)    return gb.toFixed(1) + ' GB';
+  return (mb||0).toFixed(0) + ' MB';
+}
+
+function fmt(n) { return Number(n||0).toLocaleString('he-IL'); }
+function destroyChart(id){ if(_charts[id]){try{_charts[id].destroy();}catch(e){}delete _charts[id];} }
+function showLoading(m){ document.getElementById('loading-msg').textContent=m; document.getElementById('loading').classList.add('show'); }
+function hideLoading()  { document.getElementById('loading').classList.remove('show'); }
+</script>
+<div id="cr" class="cr"></div>
+<script>(function(){const _0x=['ZGV2ZWxvcGVk','IGJ5IERvciBG','ZWliZWw='];document.getElementById('cr').textContent=_0x.map(atob).join('');})();</script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+venv/
+.env
+
+# Uploads (RVTools Excel files - may contain sensitive data)
+uploads/
+*.xlsx
+*.xls
+
+# Misc
+nul
+.DS_Store
+Thumbs.db
